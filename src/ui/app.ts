@@ -652,6 +652,14 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
     syncLeaderboard();
   }
 
+  /** The panel just moved the map: where it covers the map (phones), close it so the place shows. */
+  function closeSidebarOverMap(): void {
+    if (sidebarBesideMap.matches || sidebar.hidden) return;
+    const focusInside = sidebar.contains(document.activeElement);
+    setSidebar(false);
+    if (focusInside) ref('sidebarToggle').focus({ preventScroll: true }); // the focused row just got hidden
+  }
+
   function activateTab(id: string, focus = false): void {
     ui.tab = id;
     for (const b of tabButtons) {
@@ -671,9 +679,12 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
     const s = findStorm(id);
     if (s && center) {
       if ('endReason' in s) {
-        if (window.innerWidth < 700) setSidebar(false);
+        closeSidebarOverMap(); // before fitTrack: the inset is 0 once the panel is closed
         renderer?.view.fitTrack(s.track, sidebarInset());
-      } else renderer?.view.centerOn(s.lon, s.lat);
+      } else {
+        renderer?.view.centerOn(s.lon, s.lat);
+        closeSidebarOverMap();
+      }
     }
     renderSidebar();
     refreshOverlay();
@@ -686,7 +697,10 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
     ui.selectedDisasterId = id;
     ui.selectedStormId = null;
     const record = findDisaster(id);
-    if (record && center) renderer?.view.centerOn(record.lon, record.lat);
+    if (record && center) {
+      renderer?.view.centerOn(record.lon, record.lat);
+      closeSidebarOverMap();
+    }
     if (id) activateTab('storms');
     else renderSidebar();
     refreshOverlay();
@@ -1103,7 +1117,10 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
     ui.selectedCityId = id;
     const city = CITIES.find(c => c.id === id);
     if (city) {
-      if (center) renderer?.view.centerOn(city.lon, city.lat);
+      if (center) {
+        renderer?.view.centerOn(city.lon, city.lat);
+        closeSidebarOverMap();
+      }
       showReadout(`${city.name} · population ${fmtPop(city.population)} (${city.populationYear})`);
     }
     renderSidebar();
@@ -1274,8 +1291,9 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
       row.classList.add('news--place');
       row.tabIndex = 0;
       row.title = t('Show the place on the map');
-      row.addEventListener('click', () => renderer?.view.centerOn(lon, lat));
-      row.addEventListener('keydown', ev => { if (ev.key === 'Enter') renderer?.view.centerOn(lon, lat); });
+      const show = (): void => { renderer?.view.centerOn(lon, lat); closeSidebarOverMap(); };
+      row.addEventListener('click', show);
+      row.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); show(); } });
     }
     return row;
   }
@@ -2093,7 +2111,7 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
       spot = { lon: found.lon, lat: found.lat };
     }
     view.centerOn(spot.lon, spot.lat);
-    if (!sidebarBesideMap.matches && !sidebar.hidden) setSidebar(false);
+    closeSidebarOverMap();
     requestAnimationFrame(() => flashAt(spot!.lon, spot!.lat, spot!.box));
   }
   const measurePanel = createMeasurePanel({
@@ -2596,7 +2614,14 @@ export function createApp(root: HTMLElement, worker: Worker): AppHandle {
         if (disaster && disaster.distance < 18) {
           closeTrafficPopup();
           selectDisaster(disaster.record.id);
-          setSidebar(true);
+          // Open once this tap's own click has fired, or it lands on whatever the panel puts under the finger.
+          const openPanel = (): void => {
+            window.removeEventListener('click', openPanel, true);
+            clearTimeout(fallback);
+            if (sidebar.hidden) setSidebar(true);
+          };
+          const fallback = setTimeout(openPanel, 500);
+          window.addEventListener('click', openPanel, true);
           return;
         }
         const trafficId = r.pickTraffic(px, py);

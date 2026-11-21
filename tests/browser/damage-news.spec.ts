@@ -50,11 +50,13 @@ test('damage bulletins follow city impacts, survive replay, and localize without
   const cityId = listedCities.find(id => allNews.some((n: any) => n.cityId === id));
   expect(cityId).toBeTruthy();
   await page.getByTestId(`city-${cityId}`).click();
+  if (!(await page.getByTestId('sidebar').isVisible())) await page.getByTestId('sidebar-toggle').click(); // phones: centring on the city closes the panel
   await page.getByTestId('tab-news').click();
   await expect(page.locator('.news__title')).toHaveText(allNews.filter((n: any) => n.cityId === cityId).slice(-60).reverse().map((n: any) => n.title));
 
   await page.getByTestId('tab-environment').click();
   await page.getByTestId(`city-${cityId}`).click();
+  if (!(await page.getByTestId('sidebar').isVisible())) await page.getByTestId('sidebar-toggle').click(); // phones: centring on the city closes the panel
   await page.getByTestId('tab-news').click();
   await expect(page.locator('.news__title')).toHaveText(allNews.slice(-60).reverse().map((n: any) => n.title));
 });
